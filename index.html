@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5er &amp; 1er · Würfelspiel</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ================= SETUP-SCREEN ================= -->
+<section id="setup-screen" class="screen active">
+  <div class="setup-wrap">
+    <header class="setup-header">
+      <div class="logo">🎲</div>
+      <h1>5er &amp; 1er</h1>
+      <p class="subtitle">Das Würfelspiel mit Combos, Blitzen &amp; Nervenkitzel –<br>lokal gegen deine Freunde.</p>
+    </header>
+
+    <div class="card setup-card">
+      <div class="field">
+        <label for="target-input">Ziel-Punktzahl</label>
+        <div class="target-row">
+          <button type="button" id="target-minus" class="step-btn" aria-label="Ziel senken">−</button>
+          <input id="target-input" type="number" min="350" step="250" value="5000">
+          <button type="button" id="target-plus" class="step-btn" aria-label="Ziel erhöhen">+</button>
+        </div>
+        <div class="preset-row">
+          <button type="button" class="preset" data-target="2000">2.000 · Schnell</button>
+          <button type="button" class="preset" data-target="5000">5.000 · Klassisch</button>
+          <button type="button" class="preset" data-target="10000">10.000 · Marathon</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Spieler <span class="hint">(1–8 · Namen anklickbar)</span></label>
+        <ul id="player-list" class="player-list"></ul>
+        <button type="button" id="add-player" class="ghost">+ Spieler hinzufügen</button>
+      </div>
+
+      <button type="button" id="start-game" class="primary big">Spiel starten 🎲</button>
+    </div>
+
+    <button type="button" id="rules-open-setup" class="link-btn">📜 Spielregeln ansehen</button>
+  </div>
+</section>
+<!-- ================= SPIEL-SCREEN ================= -->
+<section id="game-screen" class="screen">
+  <header class="game-header">
+    <div class="brand">🎲 5er &amp; 1er</div>
+    <div class="game-meta">
+      <span class="meta-chip">Runde <b id="round-num">1</b></span>
+      <span class="meta-chip">Ziel <b id="target-num">5.000</b></span>
+      <button type="button" id="rules-open" class="ghost small">📜 Regeln</button>
+      <button type="button" id="restart" class="ghost small">↺ Neues Spiel</button>
+    </div>
+  </header>
+
+  <div class="game-layout">
+    <aside class="panel scoreboard-panel">
+      <h3>Spielstand</h3>
+      <ol id="scoreboard"></ol>
+    </aside>
+
+    <section class="table-area">
+      <div class="turn-banner" id="turn-banner"></div>
+      <div class="turn-score" id="turn-score" role="status"></div>
+      <div class="tray-wrap" id="tray-wrap">
+        <span class="tray-label">Behalten</span>
+        <div class="tray" id="kept-tray"></div>
+      </div>
+      <div class="dice-label" id="dice-label"></div>
+      <div class="dice-area" id="dice-area"></div>
+      <div class="selection-info" id="selection-info"></div>
+      <div class="action-bar" id="action-bar"></div>
+      <div class="message" id="message" role="status"></div>
+    </section>
+
+    <aside class="panel log-panel">
+      <h3>Verlauf</h3>
+      <ul id="log"></ul>
+    </aside>
+  </div>
+</section>
+<!-- ================= ENDE-SCREEN ================= -->
+<section id="end-screen" class="screen">
+  <div class="end-wrap">
+    <div class="trophy">🏆</div>
+    <h1 id="winner-title"></h1>
+    <p id="winner-sub"></p>
+    <ol id="final-scores" class="final-scores"></ol>
+    <div class="end-actions">
+      <button type="button" id="rematch" class="primary big">Nochmal spielen</button>
+      <button type="button" id="new-setup" class="ghost big">Neues Spiel einrichten</button>
+    </div>
+  </div>
+</section>
+<!-- ================= REGELN-MODAL ================= -->
+<div id="rules-modal" class="modal" hidden>
+  <div class="modal-card">
+    <button type="button" class="modal-close" id="rules-close" aria-label="Schließen">×</button>
+    <h2>📜 Spielregeln</h2>
+    <h3>Punktwerte</h3>
+    <table class="score-table">
+      <thead><tr><th>Wurf</th><th>Punkte</th></tr></thead>
+      <tbody>
+        <tr><td>Eine einzelne <b>1</b></td><td>100</td></tr>
+        <tr><td>Eine einzelne <b>5</b></td><td>50</td></tr>
+        <tr><td>3× 2er / 3er / 4er</td><td>200 / 300 / 400</td></tr>
+        <tr><td>3× 5er</td><td>500</td></tr>
+        <tr><td>3× 6er</td><td>600</td></tr>
+        <tr><td>4× 5er</td><td>5.000</td></tr>
+        <tr><td>5× 5er</td><td>50.000</td></tr>
+        <tr><td>6× 5er</td><td>500.000</td></tr>
+        <tr><td>3× 1er</td><td>1.000</td></tr>
+        <tr><td>4× 1er</td><td>10.000</td></tr>
+        <tr><td>5× 1er</td><td>100.000</td></tr>
+        <tr><td>6× 1er</td><td>1.000.000</td></tr>
+        <tr><td>Straße 1–6</td><td>2.000</td></tr>
+      </tbody>
+    </table>
+    <p class="rules-note">Jeder weitere gleiche Würfel <b>verzehnfacht</b> den Wert (3× 5er = 500 → 4× 5er = 5.000 → 5× 5er = 50.000 …). Bei den <b>1ern</b> ist es immer das Zehnfache des normalen Schemas.</p>
+    <h3>Spielablauf</h3>
+    <ul class="rules-list">
+      <li>Es werden alle <b>6 Würfel</b> geworfen.</li>
+      <li>Der Spieler wählt aus, welche Würfel er <b>behalten</b> möchte. Nur Würfel, die Punkte geben, dürfen genommen werden – alle gewählten Würfel müssen in der Wertung aufgehen.</li>
+      <li>Mit den übrigen Würfeln wird <b>erneut gewürfelt</b> – so oft du willst, bis ein Wurf <b>keine Punkte</b> mehr ergibt (<b>Blitz</b> ⚡): Dann ist der Zug vorbei und <b>alle Punkte des Zuges sind verloren</b>.</li>
+      <li>Wurden <b>alle 6 Würfel</b> genommen, muss zwingend wieder mit allen 6 Würfeln weitergewürfelt werden.</li>
+      <li>Festschreiben (Punkte aufs Konto) erst ab <b>350 Punkten</b> im Zug.</li>
+      <li>Wurden die 6 Würfel zum <b>zweiten Mal</b> geworfen (nach einem Vollbild), kann nur festgeschrieben werden, wenn aus diesem Wurf <b>mindestens 3 Würfel</b> genommen wurden.</li>
+      <li>Erreicht ein Spieler die <b>Ziel-Punktzahl</b>, wird die Runde noch zu Ende gespielt – alle bekommen gleich viele Züge. Bei Gleichstand gibt es ein <b>Stechen</b>.</li>
+    </ul>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Playwright-CLI Arbeitsdaten / Screenshots
+.playwright-cli/
+*.png
+*.webm
+
+# Node
+node_modules/
