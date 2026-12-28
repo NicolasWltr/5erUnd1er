@@ -4,5 +4,6 @@ import { GamesService } from './games.service';
 
 @Module({
   providers: [GamesGateway, GamesService],
+  exports: [GamesService],
 })
 export class GamesModule {}

@@ -1,24 +1,10 @@
-import { fmt, analyzeSelection, bankEligible, fullTakeAvailable } from '@5er1er/shared';
+import { fmt } from '@5er1er/shared';
 import { playerColor } from '../lib/dice.js';
 import Scoreboard from './Scoreboard.jsx';
 import LogPanel from './LogPanel.jsx';
 import Tray from './Tray.jsx';
 import DiceArea from './DiceArea.jsx';
 import ActionBar from './ActionBar.jsx';
-
-// Button-Text für den Spielerwechsel (identisch zur alten Version)
-export function nextPlayerLabel(game) {
-  const playing = game.playing;
-  const pos = playing.indexOf(game.current);
-  if (pos + 1 < playing.length) return game.players[playing[pos + 1]].name + ' ist dran';
-  if (game.endgame) {
-    const top = Math.max(...playing.map(i => game.players[i].total));
-    const leaders = playing.filter(i => game.players[i].total === top);
-    if (leaders.length === 1) return 'Siegerehrung 🏆';
-    return 'Stechen: ' + game.players[leaders[0]].name + ' ist dran';
-  }
-  return 'Runde ' + (game.round + 1) + ': ' + game.players[playing[0]].name + ' ist dran';
-}
 
 const DICE_LABELS = t => ({
   rolling: 'Die Würfel fallen …',
@@ -30,15 +16,19 @@ const DICE_LABELS = t => ({
   idle: '',
 }[t.phase] || '');
 
-function SelectionInfo({ turn, selected }) {
-  if (turn.phase !== 'select' || selected.size === 0) return null;
-  const values = turn.dice.filter((_, i) => selected.has(i));
-  const res = analyzeSelection(values);
-  if (res.valid && res.score > 0) {
+const NO_SELECTION = { valid: false, score: 0, parts: [] };
+const NO_BANK = { ok: false, reason: '' };
+
+// Reine Anzeige: Alle Bewertungen (Vorschau, Pflicht-Vollnahme, Festschreiben,
+// Spielerwechsel) kommen vorberechnet vom Server (view) – hier wird nichts
+// mehr gerechnet, nur noch gerendert.
+function SelectionInfo({ preview }) {
+  if (!preview) return null;
+  if (preview.valid && preview.score > 0) {
     return (
       <div className="selection-info">
-        <span className="sel-points">Auswahl: {fmt(res.score)} Punkte</span>
-        {res.parts.map((p, i) => (
+        <span className="sel-points">Auswahl: {fmt(preview.score)} Punkte</span>
+        {preview.parts.map((p, i) => (
           <span key={i} className="chip">{p.label} · <b>{fmt(p.points)}</b></span>
         ))}
       </div>
@@ -52,17 +42,19 @@ function SelectionInfo({ turn, selected }) {
 }
 
 export default function GameScreen({
-  game, selected, rolling, message, canAct, waitingFor,
+  game, view, selected, rolling, pending, message, canAct, waitingFor,
   onToggle, onAutoSelect, onConfirm, onBank, onRollAgain, onNext,
   onOpenRules, onRestart, onLeave, restartArmed,
 }) {
   const t = game.turn;
-  const selection = t && t.phase === 'select'
-    ? analyzeSelection(t.dice.filter((_, i) => selected.has(i)))
-    : { valid: false, score: 0 };
-  // Pflicht-Vollnahme: Können alle Würfel dieses Wurfs genutzt werden,
-  // müssen auch alle genommen werden (Teilwahl verboten).
-  const fullTake = t && t.phase === 'select' && fullTakeAvailable(t.dice);
+  const busy = rolling || pending; // Animation oder Aktion unterwegs
+  const v = view || {};
+  const previews = v.previews || null;
+  const key = t && t.phase === 'select' && selected.size > 0
+    ? [...selected].sort((a, b) => a - b).join(',')
+    : null;
+  const selection = key && previews ? (previews[key] || NO_SELECTION) : NO_SELECTION;
+  const fullTake = !!(t && t.phase === 'select' && v.fullTake);
 
   return (
     <section className="screen active" id="game-screen">
@@ -94,7 +86,7 @@ export default function GameScreen({
           </div>
 
           <Tray tray={t.tray} />
-          <div className="dice-label">{rolling ? 'Die Würfel fallen …' : DICE_LABELS(t)}</div>
+          <div className="dice-label">{busy ? 'Die Würfel fallen …' : DICE_LABELS(t)}</div>
           <DiceArea
             dice={t.dice}
             selected={selected}
@@ -102,18 +94,18 @@ export default function GameScreen({
             rolling={rolling}
             rollId={t.rollId}
             onToggle={onToggle}
-            canAct={canAct}
+            canAct={canAct && !pending}
           />
-          <SelectionInfo turn={t} selected={selected} />
+          <SelectionInfo preview={key ? selection : null} />
 
           <ActionBar
-            phase={rolling ? 'rolling' : t.phase}
+            phase={busy ? 'rolling' : t.phase}
             selection={selection}
-            fullTake={!!fullTake}
+            fullTake={fullTake}
             selectedAll={selected.size === t.dice.length}
             diceLeft={t.dice.length}
-            bankInfo={bankInfoFor(game)}
-            nextLabel={nextPlayerLabel(game)}
+            bankInfo={v.bank || NO_BANK}
+            nextLabel={v.nextLabel || ''}
             waitingFor={waitingFor}
             onConfirm={onConfirm}
             onAutoSelect={onAutoSelect}
@@ -132,5 +124,3 @@ export default function GameScreen({
     </section>
   );
 }
-
-const bankInfoFor = game => (game.turn ? bankEligible(game.turn) : { ok: false, reason: '' });

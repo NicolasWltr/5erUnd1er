@@ -7,7 +7,7 @@ import LobbyScreen from './screens/LobbyScreen.jsx';
 import EndScreen from './screens/EndScreen.jsx';
 import GameScreen from './components/GameScreen.jsx';
 import RulesModal from './components/RulesModal.jsx';
-import useOfflineGame from './hooks/useOfflineGame.js';
+import useLocalGame from './hooks/useLocalGame.js';
 import useOnlineGame from './hooks/useOnlineGame.js';
 
 export default function App() {
@@ -19,7 +19,7 @@ export default function App() {
   const [restartArmed, setRestartArmed] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const armTimer = useRef(null);
-  const offline = useOfflineGame();
+  const local = useLocalGame();
   const online = useOnlineGame();
 
   useEffect(() => () => clearTimeout(armTimer.current), []);
@@ -40,10 +40,10 @@ export default function App() {
     if (screen === 'lobby' && !online.lobby && online.error) setScreen('online-join');
   }, [screen, online.lobby, online.error]);
 
-  /* ---------- Offline ---------- */
+  /* ---------- Lokal (Hot-Seat über den Server) ---------- */
   const startOffline = (names, tgt) => {
     setLastStart({ names, target: tgt });
-    offline.start(names, tgt);
+    local.start(names, tgt);
     setScreen('game');
   };
 
@@ -70,7 +70,7 @@ export default function App() {
   const onlineFinished = onlineStarted && onlineGame.status === 'finished';
   const isOnlineHost = !!(online.me && online.lobby && online.me.playerId === online.lobby.hostId);
 
-  const game = offline.game;
+  const game = local.game;
   const finished = game && game.status === 'finished';
 
   return (
@@ -129,8 +129,10 @@ export default function App() {
       {screen === 'lobby' && onlinePlaying && (
         <GameScreen
           game={onlineGame}
+          view={online.view}
           selected={online.selected}
           rolling={online.rolling}
+          pending={online.pending}
           message={online.message}
           canAct={online.canAct}
           waitingFor={online.waitingFor}
@@ -155,21 +157,23 @@ export default function App() {
         />
       )}
 
-      {/* Offline-Spiel */}
+      {/* Lokales Spiel (Hot-Seat) */}
       {screen === 'game' && game && !finished && (
         <GameScreen
           game={game}
-          selected={offline.selected}
-          rolling={offline.rolling}
-          message={offline.message}
-          canAct={offline.canAct}
-          waitingFor={offline.waitingFor}
-          onToggle={offline.toggle}
-          onAutoSelect={offline.autoSelect}
-          onConfirm={offline.confirm}
-          onBank={offline.bank}
-          onRollAgain={offline.rollAgain}
-          onNext={offline.next}
+          view={local.view}
+          selected={local.selected}
+          rolling={local.rolling}
+          pending={local.pending}
+          message={local.message}
+          canAct={local.canAct}
+          waitingFor={local.waitingFor}
+          onToggle={local.toggle}
+          onAutoSelect={local.autoSelect}
+          onConfirm={local.confirm}
+          onBank={local.bank}
+          onRollAgain={local.rollAgain}
+          onNext={local.next}
           onOpenRules={() => setRulesOpen(true)}
           onRestart={onRestart}
           restartArmed={restartArmed}
@@ -184,7 +188,9 @@ export default function App() {
         />
       )}
 
-      {online.error && <div className="toast">{online.error}</div>}
+      {(online.error || local.error) && (
+        <div className="toast">{online.error || local.error}</div>
+      )}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </>

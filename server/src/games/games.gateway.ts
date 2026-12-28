@@ -40,8 +40,8 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   /* ---------- Helfer ---------- */
 
-  private attach(client: Socket, lobby: Lobby, player: LobbyPlayer) {
-    this.sockets.set(client.id, { code: lobby.code, playerId: player.id });
+  private attach(client: Socket, lobby: Lobby, playerId: string) {
+    this.sockets.set(client.id, { code: lobby.code, playerId });
     void client.join(lobby.code);
   }
 
@@ -62,6 +62,7 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
       hostId: lobby.hostId,
       players: this.playersOf(lobby),
       state: lobby.game,
+      view: this.games.viewOf(lobby), // vorberechnete UI-Sicht (kein Regelwissen im Client)
     });
   }
 
@@ -88,7 +89,7 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
       (body as { name?: unknown })?.name,
       (body as { target?: unknown })?.target,
     );
-    this.attach(client, lobby, player);
+    this.attach(client, lobby, player.id);
     client.emit('joined', this.joinedPayload(lobby, player));
     this.emitLobby(lobby);
   }
@@ -103,7 +104,7 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.emit('error', { message: res.error });
       return;
     }
-    this.attach(client, res.lobby, res.player);
+    this.attach(client, res.lobby, res.player.id);
     client.emit('joined', this.joinedPayload(res.lobby, res.player));
     this.emitLobby(res.lobby);
   }
@@ -121,7 +122,7 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     this.games.resume(lobby, player);
-    this.attach(client, lobby, player);
+    this.attach(client, lobby, player.id);
     client.emit('joined', this.joinedPayload(lobby, player));
     this.emitPresence(lobby);
   }
@@ -207,5 +208,62 @@ export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     this.emitState(res);
+  }
+
+  /* ---------- Local-Modus (Hot-Seat: ein Gerät, Logik komplett auf dem Server) ---------- */
+
+  @SubscribeMessage('local:create')
+  onLocalCreate(@ConnectedSocket() client: Socket, @MessageBody() body: unknown) {
+    const b = body as { players?: unknown; target?: unknown; rigged?: unknown };
+    const res = this.games.createLocalLobby(b.players, b.target, b.rigged);
+    if ('error' in res) {
+      client.emit('error', { message: res.error });
+      return;
+    }
+    this.attach(client, res.lobby, '');
+    client.emit('local:session', { code: res.lobby.code, token: res.token });
+    this.emitState(res.lobby);
+  }
+
+  @SubscribeMessage('local:resume')
+  onLocalResume(@ConnectedSocket() client: Socket, @MessageBody() body: unknown) {
+    const b = body as { code?: unknown; token?: unknown };
+    const lobby = this.games.getLobby(str(b.code));
+    if (!lobby || lobby.mode !== 'local') {
+      client.emit('error', { message: 'Kein lokales Spiel mit diesem Code gefunden.' });
+      return;
+    }
+    if (!lobby.ownerToken || str(b.token) !== lobby.ownerToken) {
+      client.emit('error', { message: 'Sitzung ungültig – bitte neues Spiel starten.' });
+      return;
+    }
+    this.attach(client, lobby, '');
+    this.emitState(lobby);
+  }
+
+  @SubscribeMessage('local:action')
+  onLocalAction(@ConnectedSocket() client: Socket, @MessageBody() body: unknown) {
+    const b = body as { code?: unknown; token?: unknown; action?: GameAction; rigged?: unknown };
+    const lobby = this.games.getLobby(str(b.code));
+    if (!lobby || lobby.mode !== 'local') return;
+    const action = b.action;
+    if (!action || typeof action.type !== 'string') {
+      client.emit('error', { message: 'Ungültige Aktion.' });
+      return;
+    }
+    const res = this.games.applyLocalAction(lobby, b.token, action, b.rigged);
+    if ('error' in res) {
+      client.emit('error', { message: res.error });
+      return;
+    }
+    this.emitState(res);
+  }
+
+  @SubscribeMessage('local:dispose')
+  onLocalDispose(@ConnectedSocket() client: Socket, @MessageBody() body: unknown) {
+    const b = body as { code?: unknown; token?: unknown };
+    const lobby = this.games.getLobby(str(b.code));
+    if (!lobby || lobby.mode !== 'local') return;
+    this.games.disposeLocal(lobby, b.token);
   }
 }

@@ -1,0 +1,17 @@
+# Projekt-Caddy: Einstiegspunkt für den globalen Reverse-Proxy.
+# TLS terminiert außen (globaler Proxy leitet z. B. 5erun1er.domain.de hierher);
+# dieser Caddy kümmert sich um Kompression, Sicherheits-Header und WebSockets.
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# NestJS: statischer Client + REST + Socket.io (WebSocket-Upgrades automatisch)
+	reverse_proxy app:3000
+}

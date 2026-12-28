@@ -2,9 +2,14 @@
 
 Würfelspiel (Farkle-Variante) als npm-Monorepo:
 
-- **Offline (Hot-Seat):** 1–8 Spieler an einem Gerät – läuft komplett im Browser.
-- **Online:** Games über 5-stellige **Game-Codes** erstellen und beitreten –
-  NestJS-Backend mit Socket.io, autoritative Spiellogik auf dem Server.
+- **Lokal (Hot-Seat):** 1–8 Spieler an einem Gerät.
+- **Online:** Games über 5-stellige **Game-Codes** erstellen und beitreten (2–8 Spieler).
+
+**Die gesamte Spiellogik läuft im Backend** (NestJS + Socket.io): Würfeln,
+Wertung, Pflicht-Vollnahme, Blitz, Festschreiben, Ziel/Endspiel – alles wird
+serverseitig berechnet und pro Zustand als `view` vorberechnet mitgeschickt
+(Vorschau-Scores, beste Auswahl, Hinweise). Der React-Client ist reine
+Anzeige + Eingabe; Wurf-Animation und Meldungs-Timing sind rein optisch.
 
 ## Spielregeln
 
@@ -48,9 +53,9 @@ das Zehnfache des normalen Schemas (deshalb 3× 1er = 1.000).
 
 | Workspace | Inhalt |
 |---|---|
-| `shared/` | Punkte-Engine + Spiel-Zustandsmaschine (`createGame`/`applyAction`) – identisch für Client und Server, als ESM **und** CJS gebaut |
-| `client/` | React-App (Vite): Menü, Offline-Setup, Lobby, Spieltisch, Ende-Screen |
-| `server/` | NestJS-Backend: Socket.io-Gateway (`/game`), Lobbys mit Game-Codes, In-Memory-Spiele, statisches Ausliefern von `client/dist` |
+| `shared/` | Punkte-Engine + Spiel-Zustandsmaschine (`createGame`/`applyAction`) + `computeView()` (UI-Sicht) – als ESM **und** CJS gebaut; wird nur noch vom Server genutzt |
+| `client/` | React-App (Vite): reine Anzeige + Eingabe (Menü, Setup, Lobby, Spieltisch, Ende-Screen) |
+| `server/` | NestJS-Backend: Socket.io-Gateway (`/game`), autoritative Logik für Online- **und** Lokal-Modus, Lobbys mit Game-Codes, In-Memory-Spiele, statisches Ausliefern von `client/dist` |
 
 ## Loslegen
 
@@ -61,8 +66,8 @@ npm install          # einmalig im Root (installiert alle Workspaces)
 npm run dev:server   # NestJS auf :3000 (watch)
 npm run dev          # Vite-Client auf :5173 (Proxy /socket.io → :3000)
 
-# Produktion:
-npm run build        # client + server bauen
+# Produktion (ohne Docker):
+npm run build        # shared + client + server bauen
 npm start            # Server auf :3000, serviert den gebauten Client
 ```
 
@@ -74,24 +79,52 @@ npm start            # Server auf :3000, serviert den gebauten Client
 4. Bei Verbindungsproblemen wird die Sitzung per Token automatisch fortgesetzt
    (Seite neu laden genügt). Nach Spielende kann der Host eine **Revanche** starten.
 
+## Deployment (Docker + Caddy)
+
+Der Stack besteht aus zwei Containern: **app** (NestJS, baut Client + Engine im
+Image) und **caddy** (Projekt-Einstiegspunkt: Kompression, Sicherheits-Header,
+WebSocket-Upgrades).
+
+```bash
+docker compose up -d --build        # bauen & starten
+docker compose logs -f app          # Log mitverfolgen
+```
+
+Der Projekt-Caddy lauscht im Container auf `:80` und wird auf den Host-Port
+**`HTTP_PORT` (Standard 8090)** gemappt. Der globale Reverse-Proxy leitet die
+Domain (z. B. `5erun1er.domain.de`) einfach an `http://<host>:8090` weiter –
+TLS terminiert außen, im Projekt-Caddy ist nichts zu konfigurieren:
+
+```
+Browser ──HTTPS──▶ globaler Proxy ──HTTP──▶ Projekt-Caddy (:8090→80) ──▶ app:3000
+```
+
+Health-Check: `GET /health` → `{"ok":true,…}` (wird auch vom Compose-Healthcheck
+und vom Caddy-`depends_on` genutzt).
+
 ## Tests
 
 ```bash
-npm test                              # Unit-Tests der Shared-Engine (13 Checks, inkl. Pflicht-Vollnahme)
+npm test                              # Unit-Tests der Shared-Engine (19 Checks, inkl. view/Pflicht-Vollnahme)
 npm run build                         # TypeScript-/Vite-Builds als Compile-Check
 ```
 
-E2E (je laufendem Vite-Dev-Server auf :5173 und Server auf :3000):
+E2E (je laufendem Vite-Dev-Server auf :5173 und Server auf :3000).
+Für deterministische Würfel läuft der Server für die Offline-E2E mit
+`E2E_RIGGED=1` – nur dann akzeptiert er die vorbestimmten Würfel:
 
 ```bash
+E2E_RIGGED=1 PORT=3000 node server/dist/main.js &   # Server mit E2E-Würfeln
+
 playwright-cli open http://localhost:5173/
-playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Offline: 25 Checks (deterministische Würfel, inkl. Pflicht-Vollnahme)
+playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Lokal: 25 Checks (deterministische Würfel, inkl. Pflicht-Vollnahme)
 playwright-cli run-code --filename=client/e2e/online.e2e.js    # Online: 13 Checks (2 Browser-Kontexte, inkl. Animation-Regression)
 ```
 
 Server-Integrationstest (Socket.io, ohne Browser):
 
 ```bash
-npm run start -w server &             # Server auf :3000
-node server/test/online-flow.mjs      # 12 Checks: Lobby, Start-Sperre, Zug-Sperre, Spielende, Resume, Revanche
+E2E_RIGGED=1 PORT=3000 node server/dist/main.js &   # oder npm run start -w server &
+node server/test/online-flow.mjs      # 28 Checks: Lobby, Start-/Zug-Sperre, Spielende, Resume, Revanche,
+                                      # Lokal-Modus (View, Token, E2E-Würfel, Queue-Kontinuität, Dispose)
 ```

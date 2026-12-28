@@ -12,6 +12,25 @@ export declare function rollHasScoring(values: number[]): boolean;
 export declare function fullTakeAvailable(dice: number[]): boolean;
 export declare function bestTakeIndices(dice: number[]): number[];
 export declare function rollDice(count: number, rng?: () => number): number[];
+export declare function nextPlayerLabel(game: Game): string;
+export declare function messageFor(game: Game): { text: string; type: string } | null;
+
+export interface SelectionPreview {
+  valid: boolean;
+  score: number;
+  parts: { label: string; points: number }[];
+}
+
+export interface GameView {
+  nextLabel: string;
+  bestTake: number[];
+  fullTake: boolean;
+  bank: { ok: boolean; reason: string };
+  message: { text: string; type: string } | null;
+  previews: Record<string, SelectionPreview> | null;
+}
+
+export declare function computeView(game: Game | null): GameView;
 
 export interface Player {
   id?: string;

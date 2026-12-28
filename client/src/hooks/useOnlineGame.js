@@ -1,34 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { fmt, bestTakeIndices } from '@5er1er/shared';
+import { makeTurnTracker, ROLL_MS } from '../lib/turnFx.js';
 
-const ROLL_MS = 750;
 const HOTDICE_DELAY = 1100;
 const tokenKey = code => `5er1er:token:${code}`;
 
-// Online-Spiel: Socket.io-Verbindung zum NestJS-Backend (Namespace /game)
+// Online-Spiel: Socket.io-Verbindung zum NestJS-Backend (Namespace /game).
+// Die gesamte Logik läuft auf dem Server – dieser Hook zeigt an und schickt
+// Eingaben. Wurf-Animation und Meldungs-Timing sind rein optisch.
 export default function useOnlineGame() {
   const [connected, setConnected] = useState(false);
   const [lobby, setLobby] = useState(null);   // { code, hostId, target, started, finished, players, rev }
-  const [game, setGame] = useState(null);     // Game aus der Engine
+  const [game, setGame] = useState(null);     // Engine-Zustand vom Server
+  const [view, setView] = useState(null);     // vorberechnete UI-Sicht vom Server
   const [presence, setPresence] = useState([]);
   const [me, setMe] = useState(null);         // { code, token, playerId }
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const [rolling, setRolling] = useState(false);
+  const [pending, setPending] = useState(false); // Aktion unterwegs -> UI sofort sperren
   const [selected, setSelected] = useState(() => new Set());
 
   const socketRef = useRef(null);
   const meRef = useRef(null);
-  const rollIdRef = useRef(0);
-  const playerRef = useRef(-1);
-  const hotRef = useRef('');
   const timersRef = useRef([]);
   const errorTimer = useRef(null);
-
-  const later = useCallback((fn, ms) => {
-    timersRef.current.push(setTimeout(fn, ms));
-  }, []);
 
   const showError = useCallback(msg => {
     setError(msg);
@@ -36,15 +32,22 @@ export default function useOnlineGame() {
     errorTimer.current = setTimeout(() => setError(null), 4000);
   }, []);
 
+  const [fx] = useState(() => makeTurnTracker({
+    setRolling,
+    setMessage,
+    later: fn => timersRef.current.push(setTimeout(fn, ROLL_MS)),
+    clearSelection: () => setSelected(new Set()),
+  }));
+
   const reset = useCallback(() => {
     if (meRef.current) {
       try { localStorage.removeItem(tokenKey(meRef.current.code)); } catch { /* ignore */ }
     }
     meRef.current = null;
-    setMe(null); setLobby(null); setGame(null); setPresence([]);
-    setSelected(new Set()); setMessage(null); setRolling(false);
-    rollIdRef.current = 0; playerRef.current = -1; hotRef.current = '';
-  }, []);
+    fx.reset();
+    setMe(null); setLobby(null); setGame(null); setView(null); setPresence([]);
+    setSelected(new Set()); setMessage(null); setRolling(false); setPending(false);
+  }, [fx]);
 
   useEffect(() => {
     const socket = io('/game', { transports: ['websocket', 'polling'] });
@@ -55,7 +58,7 @@ export default function useOnlineGame() {
       if (meRef.current) socket.emit('resume', { code: meRef.current.code, token: meRef.current.token });
     });
     socket.on('disconnect', () => setConnected(false));
-    socket.on('error', p => showError(p.message));
+    socket.on('error', p => { setPending(false); showError(p.message); });
     socket.on('left', () => reset());
 
     socket.on('joined', p => {
@@ -73,38 +76,11 @@ export default function useOnlineGame() {
     });
 
     socket.on('state', p => {
+      setPending(false);
       setGame(p.state);
+      setView(p.view);
       setPresence(p.players || []);
-      const t = p.state.turn;
-      if (!t) return;
-      // Neues Spiel (Revanche)? -> Zähler zurücksetzen (rollId startet wieder bei 1).
-      // WICHTIG: nur echter Rücksprung (<), nicht Gleichstand (=) – confirm/bank
-      // lassen rollId unverändert und sind KEIN neuer Wurf (keine Animation).
-      if (t.rollId < rollIdRef.current) {
-        rollIdRef.current = 0;
-        hotRef.current = ''; // Hotdice-Auto-Wurf nicht durch alten Spielstand blockieren
-      }
-      const newRoll = t.rollId > rollIdRef.current;
-      const newPlayer = t.player !== playerRef.current;
-      if (newRoll || newPlayer) setSelected(new Set());
-      if (newRoll) {
-        rollIdRef.current = t.rollId;
-        setRolling(true);
-        later(() => {
-          setRolling(false);
-          if (t.phase === 'blitz') {
-            setMessage({ text: '⚡ Blitz! Kein Wurf bringt Punkte – der Zug endet ohne Punkte.', type: 'bad' });
-          } else if (t.phase === 'select' && t.dice.length === 6 && t.fullRolls > 1) {
-            setMessage({ text: 'Neuer 6er-Wurf – Festschreiben nun erst mit mindestens 3 genommenen Würfeln.', type: 'info' });
-          } else if (t.phase === 'select') {
-            setMessage({ text: 'Wähle Würfel zum Behalten aus.', type: 'info' });
-          }
-        }, ROLL_MS);
-      } else if (!newPlayer) {
-        if (t.phase === 'decide') setMessage(null);
-        else if (t.phase === 'done') setMessage({ text: 'Festgeschrieben: +' + fmt(t.score) + ' Punkte', type: 'good' });
-      }
-      playerRef.current = t.player;
+      fx.handle(p.state, p.view);
     });
 
     return () => {
@@ -112,7 +88,7 @@ export default function useOnlineGame() {
       timersRef.current.forEach(clearTimeout);
       timersRef.current = [];
     };
-  }, [later, showError, reset]);
+  }, [fx, showError, reset]);
 
   const canAct = !!(game && me && game.status === 'playing' && game.players[game.current].id === me.playerId);
 
@@ -120,9 +96,7 @@ export default function useOnlineGame() {
   useEffect(() => {
     if (!canAct || !game || !game.turn || game.turn.phase !== 'hotdice') return undefined;
     const t = game.turn;
-    const key = t.player + ':' + t.rollId + ':' + t.tray.length;
-    if (hotRef.current === key) return undefined;
-    hotRef.current = key;
+    if (!fx.beginHot(t.player + ':' + t.rollId + ':' + t.tray.length)) return undefined;
     const timer = setTimeout(() => {
       const session = meRef.current;
       if (session && socketRef.current) {
@@ -133,7 +107,7 @@ export default function useOnlineGame() {
     }, HOTDICE_DELAY);
     timersRef.current.push(timer);
     return () => clearTimeout(timer);
-  }, [canAct, game]);
+  }, [canAct, game, fx]);
 
   const send = useCallback((event, payload) => {
     if (socketRef.current) socketRef.current.emit(event, payload);
@@ -163,9 +137,13 @@ export default function useOnlineGame() {
   const start = useCallback(() => sendOwn('start'), [sendOwn]);
   const setTarget = useCallback(target => sendOwn('set-target', { target }), [sendOwn]);
   const rematch = useCallback(() => sendOwn('rematch'), [sendOwn]);
-  const sendAction = useCallback(action => sendOwn('action', { action }), [sendOwn]);
+  // Aktion ans Backend – pending sperrt die UI sofort bis zum neuen State.
+  const sendAction = useCallback(action => {
+    sendOwn('action', { action });
+    setPending(true);
+  }, [sendOwn]);
 
-  const inSelect = canAct && game && game.turn && game.turn.phase === 'select' && !rolling;
+  const inSelect = canAct && game && game.turn && game.turn.phase === 'select' && !rolling && !pending;
 
   const toggle = useCallback(index => {
     if (!inSelect) return;
@@ -176,10 +154,11 @@ export default function useOnlineGame() {
     });
   }, [inSelect]);
 
+  // "Beste Auswahl" kommt vorberechnet vom Server (kein Regelwissen im Client)
   const autoSelect = useCallback(() => {
-    if (!inSelect || !game) return;
-    setSelected(new Set(bestTakeIndices(game.turn.dice)));
-  }, [inSelect, game]);
+    if (!inSelect || !view) return;
+    setSelected(new Set(view.bestTake));
+  }, [inSelect, view]);
 
   const confirm = useCallback(() => {
     if (!inSelect) return;
@@ -187,16 +166,16 @@ export default function useOnlineGame() {
     setSelected(new Set());
   }, [inSelect, sendAction, selected]);
 
-  const bank = useCallback(() => { if (canAct) sendAction({ type: 'bank' }); }, [canAct, sendAction]);
-  const rollAgain = useCallback(() => { if (canAct) sendAction({ type: 'roll' }); }, [canAct, sendAction]);
-  const next = useCallback(() => { if (canAct) sendAction({ type: 'next' }); }, [canAct, sendAction]);
+  const bank = useCallback(() => { if (canAct && !pending) sendAction({ type: 'bank' }); }, [canAct, pending, sendAction]);
+  const rollAgain = useCallback(() => { if (canAct && !pending) sendAction({ type: 'roll' }); }, [canAct, pending, sendAction]);
+  const next = useCallback(() => { if (canAct && !pending) sendAction({ type: 'next' }); }, [canAct, pending, sendAction]);
 
   const waitingFor = !canAct && game && game.turn && game.status === 'playing'
     ? game.players[game.current].name
     : null;
 
   return {
-    connected, lobby, game, presence, me, error, message, rolling, selected,
+    connected, lobby, game, view, presence, me, error, message, rolling, pending, selected,
     canAct, waitingFor,
     create, join, tryResume, leave, start, setTarget, rematch,
     toggle, autoSelect, confirm, bank, rollAgain, next,

@@ -1,6 +1,9 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { applyAction, createGame, MIN_BANK, type Game, type GameAction } from '@5er1er/shared';
+import {
+  applyAction, createGame, computeView, MIN_BANK,
+  type Game, type GameAction, type GameView,
+} from '@5er1er/shared';
 
 export interface LobbyPlayer {
   id: string;
@@ -11,13 +14,16 @@ export interface LobbyPlayer {
 
 export interface Lobby {
   code: string;
-  hostId: string;
+  mode: 'online' | 'local'; // local: Hot-Seat über den Server (ein Gerät, eine Sitzung)
+  hostId: string;           // local: ''
   target: number;
-  players: LobbyPlayer[];
+  players: LobbyPlayer[];   // local: [] (alle Spieler teilen sich eine Sitzung)
   game: Game | null;
   rev: number;
   createdAt: number;
   lastActivity: number;
+  ownerToken?: string;      // local: Sitzungs-Token des Geräts
+  rigged?: number[];        // E2E: vorbestimmte Würfel (nur mit E2E_RNG aktiv)
 }
 
 export interface LobbyView {
@@ -35,6 +41,26 @@ const CODE_LENGTH = 5;
 const MAX_PLAYERS = 8;
 const EMPTY_LOBBY_TTL = 30 * 60 * 1000;   // leere/ungestartete Lobby: 30 min
 const GAME_TTL = 6 * 60 * 60 * 1000;      // Spiel ohne Aktivität: 6 h
+
+// Vorbestimmte Würfel nur im E2E-Betrieb akzeptieren (E2E_RIGGED=1).
+const RIGGED_OK = process.env.E2E_RIGGED === '1';
+
+const parseRigged = (v: unknown): number[] | undefined => {
+  if (!RIGGED_OK || !Array.isArray(v)) return undefined;
+  const faces = v
+    .map(x => Math.round(Number(x)))
+    .filter(x => x >= 1 && x <= 6)
+    .slice(0, 400);
+  return faces.length ? faces : undefined;
+};
+
+// Würfel-RNG einer Lobby: konsumiert die E2E-Queue. Nach Erschöpfung 0.99
+// (-> Würfel 6) – exakt wie das frühere Browser-Rigging. Nie gesetzt -> Zufall.
+const makeRng = (lobby: Lobby): (() => number) => {
+  const q = lobby.rigged;
+  if (!q) return Math.random;
+  return () => (q.length ? (q.shift()! - 0.5) / 6 : 0.99);
+};
 
 const cleanName = (name: unknown): string => {
   const n = String(name ?? '').trim().slice(0, 18);
@@ -122,6 +148,7 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     };
     const lobby: Lobby = {
       code: this.newCode(),
+      mode: 'online',
       hostId: player.id,
       target: clampTarget(target),
       players: [player],
@@ -237,9 +264,77 @@ export class GamesService implements OnModuleInit, OnModuleDestroy {
     if (currentPlayer.id !== player.id) {
       return { error: `Du bist gerade nicht am Zug – ${currentPlayer.name} ist dran.` };
     }
-    const res = applyAction(game, action);
+    const res = applyAction(game, action, makeRng(lobby));
     if (!res.ok) return { error: res.error ?? 'Aktion nicht möglich.' };
     this.touch(lobby);
     return lobby;
+  }
+
+  /* ---------- Local-Modus (Hot-Seat über den Server, alle am selben Gerät) ---------- */
+
+  // UI-Sicht vorberechnen – der Client rendert nur, er bewertet nichts mehr.
+  viewOf(lobby: Lobby): GameView {
+    return computeView(lobby.game);
+  }
+
+  createLocalLobby(
+    names: unknown,
+    target: unknown,
+    rigged: unknown,
+  ): { lobby: Lobby; token: string } | { error: string } {
+    const list = Array.isArray(names) ? names.map(cleanName) : [];
+    if (list.length < 1) return { error: 'Es ist mindestens 1 Spieler nötig.' };
+    if (list.length > MAX_PLAYERS) return { error: `Es sind höchstens ${MAX_PLAYERS} Spieler möglich.` };
+    const ownerToken = randomBytes(24).toString('base64url');
+    const lobby: Lobby = {
+      code: this.newCode(),
+      mode: 'local',
+      hostId: '',
+      target: clampTarget(target),
+      players: [],
+      game: null,
+      rev: 1,
+      createdAt: Date.now(),
+      lastActivity: Date.now(),
+      ownerToken,
+      rigged: parseRigged(rigged),
+    };
+    lobby.game = createGame({
+      players: list.map(name => ({ name })),
+      target: lobby.target,
+      rng: makeRng(lobby),
+    });
+    this.lobbies.set(lobby.code, lobby);
+    this.logger.log(`Lokales Spiel ${lobby.code} gestartet (${list.length} Spieler, Ziel ${lobby.target})`);
+    return { lobby, token: ownerToken };
+  }
+
+  applyLocalAction(
+    lobby: Lobby,
+    token: unknown,
+    action: GameAction,
+    rigged: unknown,
+  ): Lobby | { error: string } {
+    if (lobby.mode !== 'local') return { error: 'Dieses Spiel läuft im Online-Modus.' };
+    if (!lobby.ownerToken || String(token ?? '') !== lobby.ownerToken) {
+      return { error: 'Sitzung ungültig – bitte neues Spiel starten.' };
+    }
+    const game = lobby.game;
+    if (!game) return { error: 'Das Spiel hat noch nicht begonnen.' };
+    if (game.status === 'finished') return { error: 'Das Spiel ist bereits beendet.' };
+    const riggedFaces = parseRigged(rigged);
+    if (riggedFaces) lobby.rigged = riggedFaces;
+    const res = applyAction(game, action, makeRng(lobby));
+    if (!res.ok) return { error: res.error ?? 'Aktion nicht möglich.' };
+    this.touch(lobby);
+    return lobby;
+  }
+
+  disposeLocal(lobby: Lobby, token: unknown): boolean {
+    if (lobby.mode !== 'local') return false;
+    if (!lobby.ownerToken || String(token ?? '') !== lobby.ownerToken) return false;
+    this.lobbies.delete(lobby.code);
+    this.logger.log(`Lokales Spiel ${lobby.code} beendet und entfernt`);
+    return true;
   }
 }

@@ -4,11 +4,10 @@ async page => {
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  // Deterministische Würfel: Queue setzen, BEVOR ein Wurf ausgelöst wird
-  const setQueue = faces => ev(f => {
-    window.__q = f.slice();
-    Math.random = () => (window.__q.length ? (window.__q.shift() - 0.5) / 6 : 0.99);
-  }, faces);
+  // Deterministische Würfel: Queue setzen, BEVOR ein Wurf ausgelöst wird.
+  // Die Logik läuft auf dem Server – die Queue wird mit der nächsten Aktion
+  // mitgeschickt (wirksam nur, wenn der Server mit E2E_RIGGED=1 läuft).
+  const setQueue = faces => ev(f => { window.__5er1er.rigDice(f); }, faces);
 
   const text = sel => ev(s => { const el = document.querySelector(s); return el ? el.textContent : null; }, sel);
   const click = sel => page.click(sel);
