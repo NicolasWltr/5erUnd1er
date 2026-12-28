@@ -36,7 +36,7 @@ export default function useLocalGame() {
   }));
 
   useEffect(() => {
-    const socket = io('/game', { transports: ['websocket', 'polling'] });
+    const socket = io('/game', { path: '/api/socket.io', transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('connect', () => {

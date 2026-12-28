@@ -1,17 +1,19 @@
 # 5er & 1er – Produktions-Stack: NestJS-App + Projekt-Caddy.
-# Der globale Reverse-Proxy leitet die Domain an den Caddy-Service weiter
-# (Host-Port via HTTP_PORT einstellbar, Standard 8090).
+#
+# Nach außen geöffnet ist NUR der Caddy (Host-Port via HTTP_PORT, Standard 8090).
+# Der App-Container ist ausschließlich im internen Compose-Netz erreichbar
+# (expose ist reine Dokumentation, kein Host-Mapping).
 
 services:
   app:
     build: .
     restart: unless-stopped
     expose:
-      - "3000"
+      - "3000" # nur intern: caddy -> app:3000
     environment:
       NODE_ENV: production
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -27,3 +29,15 @@ services:
     depends_on:
       app:
         condition: service_healthy
+
+# Alternative, wenn der globale Reverse-Proxy als Docker-Container auf demselben
+# Host läuft: statt des Host-Ports beide Proxies in ein gemeinsames Netz hängen.
+# Die caddy-Anpassung gehört unter services:, der networks-Block top-level ans
+# Dateiende – in caddy entfällt dann die ports-Zuweisung komplett:
+#
+#   caddy:                    # <- unter services:
+#     networks: [default, proxy]
+#   networks:                 # <- top-level, ans Dateiende
+#     proxy:
+#       external: true
+#       name: <netz-deines-globalen-proxies>

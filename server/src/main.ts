@@ -8,7 +8,7 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableCors();
-  app.setGlobalPrefix('api', { exclude: ['health'] });
+  app.setGlobalPrefix('api'); // gesamte API (REST + Health) unter /api
 
   // Falls der Client gebaut wurde, statisch ausliefern (Produktion)
   const clientDist = join(__dirname, '..', '..', 'client', 'dist');

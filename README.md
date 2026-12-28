@@ -11,6 +11,9 @@ serverseitig berechnet und pro Zustand als `view` vorberechnet mitgeschickt
 (Vorschau-Scores, beste Auswahl, Hinweise). Der React-Client ist reine
 Anzeige + Eingabe; Wurf-Animation und Meldungs-Timing sind rein optisch.
 
+Alle Backend-Dienste liegen unter **`/api`**: REST/Health unter `/api/*`
+(Health: `/api/health`), Socket.io unter `/api/socket.io`.
+
 ## Spielregeln
 
 ### Punkte
@@ -64,7 +67,7 @@ npm install          # einmalig im Root (installiert alle Workspaces)
 
 # Entwicklung (zwei Terminals):
 npm run dev:server   # NestJS auf :3000 (watch)
-npm run dev          # Vite-Client auf :5173 (Proxy /socket.io → :3000)
+npm run dev          # Vite-Client auf :5173 (Proxy /api/* → :3000)
 
 # Produktion (ohne Docker):
 npm run build        # shared + client + server bauen
@@ -91,16 +94,25 @@ docker compose logs -f app          # Log mitverfolgen
 ```
 
 Der Projekt-Caddy lauscht im Container auf `:80` und wird auf den Host-Port
-**`HTTP_PORT` (Standard 8090)** gemappt. Der globale Reverse-Proxy leitet die
-Domain (z. B. `5erun1er.domain.de`) einfach an `http://<host>:8090` weiter –
-TLS terminiert außen, im Projekt-Caddy ist nichts zu konfigurieren:
+**`HTTP_PORT` (Standard 8090)** gemappt – das ist der **einzige nach außen
+geöffnete Port**; die App ist nur im internen Compose-Netz erreichbar. Der
+globale Reverse-Proxy leitet die Domain (z. B. `5erun1er.domain.de`) einfach an
+`http://<host>:8090` weiter – TLS terminiert außen, im Projekt-Caddy ist nichts
+zu konfigurieren:
 
 ```
 Browser ──HTTPS──▶ globaler Proxy ──HTTP──▶ Projekt-Caddy (:8090→80) ──▶ app:3000
+                                                /            -> React-Client
+                                                /api/*        -> REST + Health
+                                                /api/socket.io -> WebSocket
 ```
 
-Health-Check: `GET /health` → `{"ok":true,…}` (wird auch vom Compose-Healthcheck
-und vom Caddy-`depends_on` genutzt).
+Health-Check: `GET /api/health` → `{"ok":true,…}` (wird auch vom
+Compose-Healthcheck und vom Caddy-`depends_on` genutzt).
+
+Läuft der globale Reverse-Proxy als Container auf demselben Host, kann statt
+des Host-Ports auch ein gemeinsames Docker-Netz genutzt werden – siehe
+Kommentar am Ende der `docker-compose.yml`.
 
 ## Tests
 

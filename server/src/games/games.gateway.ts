@@ -16,7 +16,7 @@ interface SocketCtx { code: string; playerId: string }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-@WebSocketGateway({ namespace: 'game', cors: { origin: '*' } })
+@WebSocketGateway({ namespace: 'game', path: '/api/socket.io', cors: { origin: '*' } })
 export class GamesGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Server;
   private readonly logger = new Logger(GamesGateway.name);

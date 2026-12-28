@@ -12,7 +12,7 @@ const withTimeout = (p, ms, what) => Promise.race([
 ]);
 
 function makeClient(name) {
-  const socket = io(URL, { transports: ['websocket'] });
+  const socket = io(URL, { transports: ['websocket'], path: '/api/socket.io' });
   const listeners = new Map();
   const waiters = new Map();
   socket.onAny((event, payload) => {
@@ -73,12 +73,13 @@ const run = async () => {
   ok('Host ist Host', hostJoined.hostId === hostJoined.playerId);
   const sessionH = { code: hostJoined.code, token: hostJoined.token, playerId: hostJoined.playerId };
 
+  const lobby2P = host.wait('lobby', p => p.players.length === 2); // Waiter vor dem Beitreten registrieren (Race!)
   guest.emit('join', { code: sessionH.code, name: 'Gast' });
   const guestJoined = await withTimeout(guest.wait('joined'), 5000, 'join');
   ok('Gast beigetreten (andere ID)', guestJoined.playerId !== hostJoined.playerId);
   const sessionG = { code: guestJoined.code, token: guestJoined.token, playerId: guestJoined.playerId };
 
-  const lobby2 = await withTimeout(host.wait('lobby', p => p.players.length === 2), 5000, 'lobby 2 Spieler');
+  const lobby2 = await withTimeout(lobby2P, 5000, 'lobby 2 Spieler');
   ok('Lobby zeigt 2 Spieler', lobby2.players.length === 2);
 
   // Nicht-Host darf nicht starten
@@ -90,6 +91,12 @@ const run = async () => {
   let autoOn = true;
   autoplay(host, sessionH, () => autoOn);
   autoplay(guest, sessionG, () => autoOn);
+
+  // Waiter für das Spielende VOR dem Start registrieren (Race wie beim Lobby-Waiter)
+  const finishedP = Promise.all([
+    host.wait('state', p => p.state.status === 'finished'),
+    guest.wait('state', p => p.state.status === 'finished'),
+  ]);
 
   host.emit('start', { code: sessionH.code, token: sessionH.token });
   const started = await withTimeout(host.wait('state', p => p.state.status === 'playing'), 5000, 'start');
@@ -103,10 +110,6 @@ const run = async () => {
   ok('Nicht am Zug -> Fehler', notTurn.message.includes('nicht am Zug'));
 
   // Komplettes Spiel automatisch durchspielen
-  const finishedP = Promise.all([
-    host.wait('state', p => p.state.status === 'finished'),
-    guest.wait('state', p => p.state.status === 'finished'),
-  ]);
   const finishedStates = await withTimeout(finishedP, 60000, 'Spielende');
   const fin = finishedStates[0].state;
   ok('Sieger ermittelt', typeof fin.winner === 'number' && fin.winner >= 0);
