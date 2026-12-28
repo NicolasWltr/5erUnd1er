@@ -77,8 +77,13 @@ export default function useOnlineGame() {
       setPresence(p.players || []);
       const t = p.state.turn;
       if (!t) return;
-      // Neues Spiel (Revanche)? -> Zähler zurücksetzen
-      if (t.rollId <= rollIdRef.current) rollIdRef.current = 0;
+      // Neues Spiel (Revanche)? -> Zähler zurücksetzen (rollId startet wieder bei 1).
+      // WICHTIG: nur echter Rücksprung (<), nicht Gleichstand (=) – confirm/bank
+      // lassen rollId unverändert und sind KEIN neuer Wurf (keine Animation).
+      if (t.rollId < rollIdRef.current) {
+        rollIdRef.current = 0;
+        hotRef.current = ''; // Hotdice-Auto-Wurf nicht durch alten Spielstand blockieren
+      }
       const newRoll = t.rollId > rollIdRef.current;
       const newPlayer = t.player !== playerRef.current;
       if (newRoll || newPlayer) setSelected(new Set());

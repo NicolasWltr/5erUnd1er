@@ -86,7 +86,7 @@ E2E (je laufendem Vite-Dev-Server auf :5173 und Server auf :3000):
 ```bash
 playwright-cli open http://localhost:5173/
 playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Offline: 25 Checks (deterministische Würfel, inkl. Pflicht-Vollnahme)
-playwright-cli run-code --filename=client/e2e/online.e2e.js    # Online: 12 Checks (2 Browser-Kontexte)
+playwright-cli run-code --filename=client/e2e/online.e2e.js    # Online: 13 Checks (2 Browser-Kontexte, inkl. Animation-Regression)
 ```
 
 Server-Integrationstest (Socket.io, ohne Browser):

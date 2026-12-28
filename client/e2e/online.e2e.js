@@ -85,13 +85,51 @@ async page => {
     };
   });
 
+  // Regression: Nach dem Bestätigen darf KEINE Phantom-Roll-Animation kommen
+  // (Bug: confirm wurde als Neu-Wurf erkannt -> 750 ms leere ActionBar +
+  // Zufallszahlen, obwohl Phase "decide" war). Marker: Zug-Punkte ändern sich
+  // durch confirm; geprüft wird nur, wenn danach der Bank-Button erscheint.
+  let phantomChecked = false;
+  const sampleAfterConfirm = async (pg, scoreBefore) => {
+    const t0 = Date.now();
+    let sawPhantom = false;
+    while (Date.now() - t0 < 4000) {
+      const s = await read(pg, () => {
+        const bar = document.querySelector('#action-bar');
+        return {
+          score: (document.querySelector('.turn-score') || {}).textContent || '',
+          barBtns: bar ? bar.querySelectorAll('button').length : -1,
+          dice: document.querySelectorAll('#dice-area .die').length,
+          bank: !!document.querySelector('[data-action="bank"]'),
+          autoselect: !!document.querySelector('[data-action="autoselect"]'),
+          next: !!document.querySelector('[data-action="next"]'),
+          end: !!document.querySelector('#end-screen .trophy'),
+        };
+      });
+      if (!s) return;
+      if (s.score !== scoreBefore) { // Bestätigen ist auf der Seite angekommen
+        if (s.barBtns === 0 && s.dice > 0) sawPhantom = true;
+        if (s.bank || s.autoselect || s.next || s.end) {
+          if (s.bank && !phantomChecked) {
+            phantomChecked = true;
+            ok('Keine Phantom-Animation nach dem Auswählen', !sawPhantom);
+          }
+          return;
+        }
+      }
+      await sleep(40);
+    }
+  };
+
   const step = async pg => {
     const s = await stateOf(pg);
     if (!s) return 'dead';
     if (s.end) return 'end';
     if (s.autoselect) {
       if (!await click(pg, '[data-action="autoselect"]')) return 'wait';
+      const scoreBefore = await read(pg, () => (document.querySelector('.turn-score') || {}).textContent || '');
       if (!await click(pg, '[data-action="confirm"]')) return 'wait';
+      await sampleAfterConfirm(pg, scoreBefore);
       return 'acted';
     }
     if (s.bank) {
