@@ -33,6 +33,8 @@ das Zehnfache des normalen Schemas (deshalb 3× 1er = 1.000).
 2. Der Spieler wählt Würfel zum **Behalten** aus – nur Würfel, die Punkte geben,
    dürfen genommen werden, und alle gewählten Würfel müssen in der Wertung aufgehen
    (Live-Vorschau mit Aufschlüsselung, plus „Beste Auswahl“-Hilfe).
+   **Pflicht-Vollnahme:** Können alle gewürfelten Würfel genutzt werden
+   (z. B. 1, 1, 5), müssen auch alle genommen werden – Teilwahlen sind dann verboten.
 3. Mit den übrigen Würfeln wird **erneut gewürfelt** – beliebig oft.
 4. Bringt ein Wurf keine Punkte → **Blitz** ⚡: Der Zug endet, alle Zug-Punkte sind verloren.
 5. Wurden **alle 6 Würfel** genommen, muss zwingend wieder mit allen 6 weitergewürfelt werden.
@@ -75,7 +77,7 @@ npm start            # Server auf :3000, serviert den gebauten Client
 ## Tests
 
 ```bash
-npm test                              # Unit-Tests der Shared-Engine (10 Checks)
+npm test                              # Unit-Tests der Shared-Engine (13 Checks, inkl. Pflicht-Vollnahme)
 npm run build                         # TypeScript-/Vite-Builds als Compile-Check
 ```
 
@@ -83,7 +85,7 @@ E2E (je laufendem Vite-Dev-Server auf :5173 und Server auf :3000):
 
 ```bash
 playwright-cli open http://localhost:5173/
-playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Offline: 17 Checks (deterministische Würfel)
+playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Offline: 25 Checks (deterministische Würfel, inkl. Pflicht-Vollnahme)
 playwright-cli run-code --filename=client/e2e/online.e2e.js    # Online: 12 Checks (2 Browser-Kontexte)
 ```
 

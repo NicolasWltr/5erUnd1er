@@ -107,5 +107,28 @@ async page => {
   await waitSel('[data-action="next"]');
   ok('S2: Spieler 1 hat 2.600', (await texts('.score-row')).some(t => t.includes('Spieler 1') && t.includes('2.600')));
 
+  /* ---- Szenario 3: Pflicht-Vollnahme (1,5,1,5,1,5 -> alle nehmen) ---- */
+  await click('text=↺ Neues Spiel');            // Neustart-Falle (Doppelklick)
+  await click('text=Sicher? Erneut klicken');
+  await waitSel('#target-input');
+  await page.fill('#target-input', '5000');
+  await setQueue([1, 5, 1, 5, 1, 5, 2, 3, 4, 6, 2, 3]);
+  await click('text=Spiel starten 🎲');
+  r = await waitReady();
+  ok('S3: 6 wählbare Würfel', r.dice === 6);
+  ok('S3: Pflicht-Hinweis sichtbar', (await text('.action-bar') || '').includes('musst alle nehmen'));
+
+  await click('#dice-area .die[data-index="0"]'); // nur eine 1 wählen (Teilwahl)
+  ok('S3: Teilwahl gesperrt (Confirm aus)', await page.locator('[data-action="confirm"]').isDisabled());
+
+  await click('[data-action="autoselect"]'); // Beste Auswahl = alle
+  ok('S3: Confirm frei nach Vollwahl', !(await page.locator('[data-action="confirm"]').isDisabled()));
+  await click('[data-action="confirm"]');
+  await sleep(300); // Hotdice-Phase vor dem Zwangs-Neuwurf lesen
+  ok('S3: Vollnahme gewertet (1.500 im Tray)', (await text('.tray-wrap') || '').includes('1.500'));
+  ok('S3: Vollbild-Phase (alle 6 genommen)', (await text('.dice-label') || '').includes('Vollbild'));
+  r = await waitReady(9000); // hotdice-Verzögerung + Animation -> Zwangs-Neuwurf (2,3,4,6,2,3)
+  ok('S3: Zwangs-Neuwurf endet im Blitz', r.next === true && r.dice === 0);
+
   return results.join('\n');
 }

@@ -2,7 +2,7 @@ import { fmt } from '@5er1er/shared';
 
 // Aktionsleiste: Buttons je Phase (oder Warte-Hinweis, wenn man nicht dran ist)
 export default function ActionBar({
-  phase, selection, diceLeft, bankInfo, nextLabel, waitingFor,
+  phase, selection, fullTake, selectedAll, diceLeft, bankInfo, nextLabel, waitingFor,
   onConfirm, onAutoSelect, onBank, onRollAgain, onNext,
 }) {
   if (waitingFor) {
@@ -14,15 +14,24 @@ export default function ActionBar({
   }
 
   if (phase === 'select') {
-    const ok = selection.valid && selection.score > 0;
+    const ok = selection.valid && selection.score > 0 && (!fullTake || selectedAll);
     return (
       <div className="action-bar" id="action-bar">
-        <button type="button" className="primary" data-action="confirm" disabled={!ok} onClick={onConfirm}>
+        <button
+          type="button" className="primary" data-action="confirm" disabled={!ok}
+          title={fullTake && !selectedAll ? 'Alle Würfel dieses Wurfs können genutzt werden – du musst alle nehmen!' : undefined}
+          onClick={onConfirm}
+        >
           ✓ Auswahl behalten{ok ? ` (+${fmt(selection.score)})` : ''}
         </button>
         <button type="button" className="ghost" data-action="autoselect" onClick={onAutoSelect}>
           ✨ Beste Auswahl
         </button>
+        {fullTake && (
+          <span className="bank-hint">
+            {selectedAll ? '🔁 Alle genommen – es geht mit 6 neuen Würfeln weiter!' : 'ℹ️ Alle Würfel können genutzt werden – du musst alle nehmen!'}
+          </span>
+        )}
       </div>
     );
   }

@@ -73,6 +73,13 @@ export function bestTakeIndices(dice) {
   return picked.sort((a, b) => a - b);
 }
 
+// Können alle Würfel dieses Wurfs genutzt werden? (Pflicht-Vollnahme:
+// dann müssen auch alle genommen werden, Teilwahlen sind verboten)
+export function fullTakeAvailable(dice) {
+  const res = analyzeSelection(dice);
+  return res.valid && res.score > 0;
+}
+
 // Wirfelt n Würfel mit injizierbarem Zufall (für Tests deterministisch)
 export function rollDice(count, rng = Math.random) {
   return Array.from({ length: count }, () => 1 + Math.floor(rng() * 6));

@@ -9,6 +9,7 @@ export declare function comboPoints(face: number, count: number): number;
 export declare function analyzeSelection(values: number[]):
   { valid: boolean; score: number; parts: { label: string; points: number }[] };
 export declare function rollHasScoring(values: number[]): boolean;
+export declare function fullTakeAvailable(dice: number[]): boolean;
 export declare function bestTakeIndices(dice: number[]): number[];
 export declare function rollDice(count: number, rng?: () => number): number[];
 

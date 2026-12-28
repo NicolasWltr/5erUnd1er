@@ -1,4 +1,4 @@
-import { fmt, analyzeSelection, bankEligible } from '@5er1er/shared';
+import { fmt, analyzeSelection, bankEligible, fullTakeAvailable } from '@5er1er/shared';
 import { playerColor } from '../lib/dice.js';
 import Scoreboard from './Scoreboard.jsx';
 import LogPanel from './LogPanel.jsx';
@@ -60,6 +60,9 @@ export default function GameScreen({
   const selection = t && t.phase === 'select'
     ? analyzeSelection(t.dice.filter((_, i) => selected.has(i)))
     : { valid: false, score: 0 };
+  // Pflicht-Vollnahme: Können alle Würfel dieses Wurfs genutzt werden,
+  // müssen auch alle genommen werden (Teilwahl verboten).
+  const fullTake = t && t.phase === 'select' && fullTakeAvailable(t.dice);
 
   return (
     <section className="screen active" id="game-screen">
@@ -106,6 +109,8 @@ export default function GameScreen({
           <ActionBar
             phase={rolling ? 'rolling' : t.phase}
             selection={selection}
+            fullTake={!!fullTake}
+            selectedAll={selected.size === t.dice.length}
             diceLeft={t.dice.length}
             bankInfo={bankInfoFor(game)}
             nextLabel={nextPlayerLabel(game)}

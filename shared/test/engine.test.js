@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, applyAction, bankEligible } from '../src/index.js';
+import { createGame, applyAction, bankEligible, fullTakeAvailable } from '../src/index.js';
 
 // Deterministischer Zufall: liefert die Würfel der Liste, danach immer 6
 const rngWith = faces => {
@@ -96,6 +96,58 @@ test('Vollbild, Zwangs-Neuwurf, 3-Würfel-Regel', () => {
   assert.equal(g.turn.cycleTaken, 4);
   assert.equal(g.turn.dice.length, 2);
   assert.ok(bankEligible(g.turn).ok);
+});
+
+test('Pflicht-Vollnahme: alle 6 nutzbar -> Teilwahl verboten', () => {
+  const rng = rngWith([1, 5, 1, 5, 1, 5, 2, 3, 4, 6, 2, 3]);
+  const g = createGame({ players: [{ name: 'A' }, { name: 'B' }], target: 5000, rng });
+  assert.deepEqual(g.turn.dice, [1, 5, 1, 5, 1, 5]);
+  assert.equal(fullTakeAvailable(g.turn.dice), true);
+
+  let r = applyAction(g, { type: 'confirm', indices: [0, 2, 4] }, rng); // nur die 1er
+  assert.equal(r.ok, false);
+  assert.ok(r.error.includes('alle nehmen'));
+  assert.equal(g.turn.score, 0);
+  assert.equal(g.turn.phase, 'select');
+
+  r = applyAction(g, { type: 'confirm', indices: [0, 1, 2, 3, 4, 5] }, rng); // alle = 1.500
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(g.turn.score, 1500);
+  assert.equal(g.turn.phase, 'hotdice');
+
+  r = applyAction(g, { type: 'roll' }, rng); // Zwangs-Neuwurf
+  assert.ok(r.ok);
+  assert.deepEqual(g.turn.dice, [2, 3, 4, 6, 2, 3]);
+  assert.equal(g.turn.phase, 'blitz');
+});
+
+test('Pflicht-Vollnahme auch mit 3 Würfeln (1,1,5)', () => {
+  const rng = rngWith([5, 5, 5, 2, 3, 4, 1, 1, 5, 2, 3, 4, 6, 2, 3]);
+  const g = createGame({ players: [{ name: 'A' }, { name: 'B' }], target: 5000, rng });
+  assert.ok(applyAction(g, { type: 'confirm', indices: [0, 1, 2] }, rng).ok); // 5,5,5
+
+  let r = applyAction(g, { type: 'roll' }, rng); // 3 Würfel übrig: 1,1,5
+  assert.ok(r.ok);
+  assert.deepEqual(g.turn.dice, [1, 1, 5]);
+  assert.equal(fullTakeAvailable(g.turn.dice), true);
+
+  r = applyAction(g, { type: 'confirm', indices: [0] }, rng); // nur eine 1 verboten
+  assert.equal(r.ok, false);
+  assert.ok(r.error.includes('alle nehmen'));
+
+  r = applyAction(g, { type: 'confirm', indices: [0, 1, 2] }, rng); // alle = 250
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(g.turn.score, 750);
+  assert.equal(g.turn.phase, 'hotdice'); // alle 6 genommen -> Zwangs-Neuwurf
+});
+
+test('Ohne Pflicht: Teilwahl erlaubt (2,3,4 nicht nutzbar)', () => {
+  const rng = rngWith([1, 1, 5, 2, 3, 4]);
+  const g = createGame({ players: [{ name: 'A' }, { name: 'B' }], target: 5000, rng });
+  assert.equal(fullTakeAvailable(g.turn.dice), false); // 2, 3, 4 einzeln wertlos
+  assert.ok(applyAction(g, { type: 'confirm', indices: [0, 1, 2] }, rng).ok); // 1,1,5 = 250
+  assert.equal(g.turn.score, 250);
+  assert.equal(g.turn.phase, 'decide');
 });
 
 test('Gleichstand -> Stechen -> Sieger', () => {

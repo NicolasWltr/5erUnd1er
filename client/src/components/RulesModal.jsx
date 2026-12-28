@@ -41,6 +41,7 @@ export default function RulesModal({ open, onClose }) {
         <ul className="rules-list">
           <li>Es werden alle <b>6 Würfel</b> geworfen.</li>
           <li>Der Spieler wählt aus, welche Würfel er <b>behalten</b> möchte. Nur Würfel, die Punkte geben, dürfen genommen werden – alle gewählten Würfel müssen in der Wertung aufgehen.</li>
+          <li><b>Pflicht-Vollnahme:</b> Können <b>alle</b> gewürfelten Würfel dieses Wurfs genutzt werden (z.&nbsp;B. 1, 1, 5), müssen auch <b>alle</b> genommen werden – und es wird zwangsweise weitergewürfelt.</li>
           <li>Mit den übrigen Würfeln wird <b>erneut gewürfelt</b> – so oft du willst, bis ein Wurf <b>keine Punkte</b> mehr ergibt (<b>Blitz</b> ⚡): Dann ist der Zug vorbei und <b>alle Punkte des Zuges sind verloren</b>.</li>
           <li>Wurden <b>alle 6 Würfel</b> genommen, muss zwingend wieder mit allen 6 Würfeln weitergewürfelt werden.</li>
           <li>Festschreiben (Punkte aufs Konto) erst ab <b>350 Punkten</b> im Zug.</li>

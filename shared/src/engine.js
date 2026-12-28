@@ -4,7 +4,7 @@
 
 import {
   MIN_BANK, MIN_TAKE_AFTER_FULL_REROLL,
-  analyzeSelection, rollHasScoring, rollDice, fmt,
+  analyzeSelection, fullTakeAvailable, rollHasScoring, rollDice, fmt,
 } from './scoring.js';
 
 /* Zustand:
@@ -150,6 +150,11 @@ export function applyAction(game, action, rng = Math.random) {
     const res = analyzeSelection(values);
     if (!res.valid || res.score <= 0) {
       return { ok: false, error: 'Ungültige Auswahl – alle gewählten Würfel müssen Punkte geben.' };
+    }
+    // Pflicht-Vollnahme: Können alle Würfel des Wurfs genutzt werden,
+    // müssen auch alle genommen werden (und es folgt der Zwangs-Neuwurf).
+    if (fullTakeAvailable(t.dice) && indices.length < t.dice.length) {
+      return { ok: false, error: 'Alle Würfel dieses Wurfs können genutzt werden – du musst alle nehmen!' };
     }
     t.score += res.score;
     t.cycleTaken += values.length;
