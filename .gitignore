@@ -1,10 +1,14 @@
 # macOS
 .DS_Store
 
+# Node
+node_modules/
+
+# Build-Output
+client/dist/
+server/dist/
+
 # Playwright-CLI Arbeitsdaten / Screenshots
 .playwright-cli/
 *.png
 *.webm
-
-# Node
-node_modules/

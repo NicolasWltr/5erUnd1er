@@ -512,3 +512,16 @@ ul, ol { list-style: none; }
   .tray-label { width: 100%; text-align: center; }
 }
 
+
+/* ============ MENÜ-SCREEN ============ */
+.menu-card { display: flex; flex-direction: column; gap: 12px; }
+.menu-btn {
+  display: flex; flex-direction: column; gap: 4px; align-items: center;
+  line-height: 1.25;
+}
+.menu-sub { font-size: 0.78rem; font-weight: 400; opacity: 0.75; }
+.menu-soon {
+  text-align: center; padding: 12px; border-radius: 12px;
+  background: rgba(240, 234, 216, 0.05);
+  color: var(--muted); font-size: 0.9rem;
+}
