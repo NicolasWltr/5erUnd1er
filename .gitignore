@@ -12,3 +12,6 @@ server/dist/
 .playwright-cli/
 *.png
 *.webm
+
+# Shared-Build (entsteht per prepare-Skript bei npm install)
+shared/dist/

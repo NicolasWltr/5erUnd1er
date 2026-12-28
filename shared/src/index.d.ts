@@ -38,6 +38,7 @@ export interface Game {
   turn: Turn | null;
   logs: string[];
   winner: number | null;
+  rollSeq?: number;
 }
 export declare type GameAction =
   | { type: 'confirm'; indices: number[] }

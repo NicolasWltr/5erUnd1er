@@ -2,7 +2,7 @@ import { fmt } from '@5er1er/shared';
 import { playerColor } from '../lib/dice.js';
 
 // Sieger-Bildschirm (Offline & Online)
-export default function EndScreen({ game, onRematch, onNewSetup, rematchLabel }) {
+export default function EndScreen({ game, onRematch, onNewSetup, rematchLabel, note }) {
   const w = game.players[game.winner];
   const scores = game.players
     .map((p, i) => ({ ...p, i }))
@@ -29,6 +29,7 @@ export default function EndScreen({ game, onRematch, onNewSetup, rematchLabel })
           {onRematch && <button type="button" className="primary big" onClick={onRematch}>{rematchLabel || 'Nochmal spielen'}</button>}
           {onNewSetup && <button type="button" className="ghost big" onClick={onNewSetup}>Neues Spiel einrichten</button>}
         </div>
+        {note && <p className="end-note">{note}</p>}
       </div>
     </section>
   );

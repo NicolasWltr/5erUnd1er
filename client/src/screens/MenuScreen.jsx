@@ -1,5 +1,5 @@
-// Hauptmenü: Offline-Hot-Seat (Online-Modus wird in Schritt 2 ergänzt)
-export default function MenuScreen({ onOffline, onOpenRules }) {
+// Hauptmenü: Offline-Hot-Seat oder Online mit Game-Codes
+export default function MenuScreen({ onOffline, onOnlineCreate, onOnlineJoin, onOpenRules }) {
   return (
     <section className="screen active" id="menu-screen">
       <div className="setup-wrap">
@@ -17,7 +17,14 @@ export default function MenuScreen({ onOffline, onOpenRules }) {
             🎮 Offline spielen
             <span className="menu-sub">Gemeinsam an einem Gerät · Hot-Seat</span>
           </button>
-          <div className="menu-soon">🌐 Online-Modus mit Game-Codes – folgt</div>
+          <button type="button" className="primary big menu-btn" onClick={onOnlineCreate}>
+            🌐 Online-Spiel erstellen
+            <span className="menu-sub">Game-Code zum Teilen</span>
+          </button>
+          <button type="button" className="primary big menu-btn" onClick={onOnlineJoin}>
+            🔑 Online-Spiel beitreten
+            <span className="menu-sub">Mit Game-Code einladen lassen</span>
+          </button>
         </div>
 
         <button type="button" className="link-btn" onClick={onOpenRules}>📜 Spielregeln ansehen</button>

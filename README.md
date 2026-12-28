@@ -1,8 +1,10 @@
 # 🎲 5er & 1er – Würfelspiel
 
-Lokales Multiplayer-Würfelspiel (Pass-and-Play) als statische Website.
-Keine Installation, keine Abhängigkeiten – einfach `index.html` im Browser öffnen
-(oder z. B. `python3 -m http.server` starten).
+Würfelspiel (Farkle-Variante) als npm-Monorepo:
+
+- **Offline (Hot-Seat):** 1–8 Spieler an einem Gerät – läuft komplett im Browser.
+- **Online:** Games über 5-stellige **Game-Codes** erstellen und beitreten –
+  NestJS-Backend mit Socket.io, autoritative Spiellogik auf dem Server.
 
 ## Spielregeln
 
@@ -40,18 +42,54 @@ das Zehnfache des normalen Schemas (deshalb 3× 1er = 1.000).
 8. Wer als Erster die **Ziel-Punktzahl** erreicht, gewinnt – die Runde wird aber noch
    zu Ende gespielt (alle bekommen gleich viele Züge). Bei Gleichstand: **Stechen**.
 
-## Bedienung
-- **Ziel-Punktzahl** frei wählbar (Standard 5.000, Presets für 2.000/5.000/10.000).
-- **1–8 Spieler** mit eigenen Namen, local auf einem Gerät (Hot-Seat).
-- Spielstand, Verlauf (Log) und Fortschrittsbalken werden live angezeigt.
+## Projektstruktur (npm-Workspaces)
 
-## Dateien
-- `index.html` – Struktur
-- `style.css` – Optik (grüner Spieltisch, responsive)
-- `game.js` – komplette Spiellogik
+| Workspace | Inhalt |
+|---|---|
+| `shared/` | Punkte-Engine + Spiel-Zustandsmaschine (`createGame`/`applyAction`) – identisch für Client und Server, als ESM **und** CJS gebaut |
+| `client/` | React-App (Vite): Menü, Offline-Setup, Lobby, Spieltisch, Ende-Screen |
+| `server/` | NestJS-Backend: Socket.io-Gateway (`/game`), Lobbys mit Game-Codes, In-Memory-Spiele, statisches Ausliefern von `client/dist` |
+
+## Loslegen
+
+```bash
+npm install          # einmalig im Root (installiert alle Workspaces)
+
+# Entwicklung (zwei Terminals):
+npm run dev:server   # NestJS auf :3000 (watch)
+npm run dev          # Vite-Client auf :5173 (Proxy /socket.io → :3000)
+
+# Produktion:
+npm run build        # client + server bauen
+npm start            # Server auf :3000, serviert den gebauten Client
+```
+
+### Online spielen
+1. Host: **„🌐 Online-Spiel erstellen"** → Name + Ziel-Punktzahl → Game-Code (z. B. `CRC9T`)
+   und Einladungs-Link (`?code=…`) teilen.
+2. Weitere Spieler: Link öffnen oder über **„🔑 Online-Spiel beitreten"** den Code eingeben (2–8 Spieler).
+3. Der Host startet das Spiel. Wer dran ist, spielt; alle anderen sehen live zu.
+4. Bei Verbindungsproblemen wird die Sitzung per Token automatisch fortgesetzt
+   (Seite neu laden genügt). Nach Spielende kann der Host eine **Revanche** starten.
 
 ## Tests
-- `node test-scoring.js` – testet die Punkte-Engine (38 Checks).
-- `e2e-test.js` – Playwright-E2E (läuft mit `playwright-cli run-code --filename=e2e-test.js`
-  bei laufendem Lokalserver auf Port 8734): kompletter Spielablauf mit gesteuerten Würfeln,
-  inkl. Blitz, Vollbild, 3-Würfel-Regel und Sieg.
+
+```bash
+npm test                              # Unit-Tests der Shared-Engine (10 Checks)
+npm run build                         # TypeScript-/Vite-Builds als Compile-Check
+```
+
+E2E (je laufendem Vite-Dev-Server auf :5173 und Server auf :3000):
+
+```bash
+playwright-cli open http://localhost:5173/
+playwright-cli run-code --filename=client/e2e/offline.e2e.js   # Offline: 17 Checks (deterministische Würfel)
+playwright-cli run-code --filename=client/e2e/online.e2e.js    # Online: 12 Checks (2 Browser-Kontexte)
+```
+
+Server-Integrationstest (Socket.io, ohne Browser):
+
+```bash
+npm run start -w server &             # Server auf :3000
+node server/test/online-flow.mjs      # 12 Checks: Lobby, Start-Sperre, Zug-Sperre, Spielende, Resume, Revanche
+```

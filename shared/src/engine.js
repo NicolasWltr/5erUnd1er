@@ -31,7 +31,9 @@ function addLog(game, text) {
 function doRoll(game, count, rng) {
   const t = game.turn;
   t.dice = rollDice(count, rng);
-  t.rollId = (t.rollId || 0) + 1;
+  // rollId ist pro Spiel monoton steigend (neue Würfe sind immer größer)
+  game.rollSeq = (game.rollSeq || 0) + 1;
+  t.rollId = game.rollSeq;
   if (rollHasScoring(t.dice)) {
     t.phase = 'select';
   } else {

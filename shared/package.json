@@ -2,16 +2,24 @@
   "name": "@5er1er/shared",
   "version": "1.0.0",
   "private": true,
+  "description": "Geteilte Spiellogik (Punkte-Engine + Zustandsmaschine) für Client und Server",
   "type": "module",
-  "main": "./src/index.js",
-  "types": "./src/index.d.ts",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
-      "default": "./src/index.js"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
     }
   },
   "scripts": {
+    "build": "esbuild src/index.js --bundle --platform=node --format=esm --outfile=dist/index.js && esbuild src/index.js --bundle --platform=node --format=cjs --outfile=dist/index.cjs && cp src/index.d.ts dist/index.d.ts",
+    "prepare": "npm run build",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
   }
 }
