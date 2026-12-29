@@ -50,7 +50,10 @@ export default function useOnlineGame() {
   }, [fx]);
 
   useEffect(() => {
-    const socket = io('/game', { path: '/api/socket.io', transports: ['websocket', 'polling'] });
+    // Subpath-fähig: liegt das Spiel unter z.B. /5erund1er/, muss der Socket
+    // dorthin verbinden (der Reverse-Proxy stript den Prefix wieder weg).
+    const base = new URL('.', document.baseURI).pathname;
+    const socket = io('/game', { path: `${base}api/socket.io`, transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('connect', () => {
